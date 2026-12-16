@@ -19,3 +19,9 @@ Both endpoints used Wi-Fi on 5 GHz with 80 MHz channels. Three 10-second trials 
 | 3 | 96 | 219.9, 194.3, 186.9 | 1/30 |
 
 The initial baseline coincided with thermal management activity. This sequential screen cannot separate changes in airtime and host load from driver effects. Extra buffers showed no benefit here. Recheck against the original module after cooling. No claim of stability on other hardware or long transfers.
+
+## First validation and baseline recheck
+
+Reloading exponent 3 with 32 posted buffers gave 216.5, 200.9 and 200.5 Mbps over three 30-second transfers. All six streams matched receiver counts in each run. Three of 90 pings missed their one-second deadlines. The largest sampling interval was 1.033 s. A build ran during part of the validation, so host load was not identical.
+
+After restoring the original open driver the three 10-second results were 113.2, 118.4 and 127.7 Mbps with 2/31 pings missed. The median for the 10-second exponent 3 screen was 91% higher than that recheck. These observations need longer validation and do not establish a speed advantage over the separate patched wl workaround.
