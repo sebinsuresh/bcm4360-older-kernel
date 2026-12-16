@@ -66,6 +66,11 @@ u16 bcm4360_chanspec_of(const struct cfg80211_chan_def *def)
 	}
 }
 
+/* Test only. Limit the advertised VHT aggregate to the HT maximum. */
+static unsigned int rx_exp;
+module_param(rx_exp, uint, 0444);
+MODULE_PARM_DESC(rx_exp, "VHT maximum RX A-MPDU exponent, 0 to 3");
+
 static void bcm4360_init_bands(struct bcm4360_dev *dev)
 {
 	struct ieee80211_supported_band *b;
@@ -112,7 +117,8 @@ static void bcm4360_init_bands(struct bcm4360_dev *dev)
 
 			vht->vht_supported = true;
 			vht->cap = IEEE80211_VHT_CAP_SHORT_GI_80 | IEEE80211_VHT_CAP_RXSTBC_1 |
-				   IEEE80211_VHT_CAP_MAX_MPDU_LENGTH_3895;
+				   IEEE80211_VHT_CAP_MAX_MPDU_LENGTH_3895 |
+                   (min(rx_exp, 3U) << IEEE80211_VHT_CAP_MAX_A_MPDU_LENGTH_EXPONENT_SHIFT);
 			vht->vht_mcs.rx_mcs_map = cpu_to_le16(vht_map);
 			vht->vht_mcs.tx_mcs_map = cpu_to_le16(vht_map);
 		}

@@ -7,6 +7,9 @@
  * docs/re/spec/wlc-hw.md is still being written).
  */
 #include "core.h"
+#include <linux/moduleparam.h>
+static bool extra_rx;
+module_param(extra_rx, bool, 0444);
 #include <bcm4360/bmac_attach.h>
 #include <bcm4360/phy_api.h>
 #include <bcm4360/clm.h>
@@ -68,7 +71,7 @@ static bool alloc_blocks(struct bcm4360_core *c)
 	c->tunables[0] = 256;
 	c->tunables[1] = 256;
 	c->tunables[2] = 2048;
-	c->tunables[3] = 32;
+	c->tunables[3] = extra_rx ? 96 : 32;
 	c->tunables[14] = 16;
 
 	FIELD(c->wlc, WLC_PUB, void *) = c->pub;
