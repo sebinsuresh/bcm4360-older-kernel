@@ -4,7 +4,7 @@
  * from Broadcom's download and stays on the machine (b43-fwcutter model).
  */
 #include <linux/mm.h>
-#include <linux/unaligned.h>
+#include <asm/unaligned.h>
 
 #include "drv.h"
 

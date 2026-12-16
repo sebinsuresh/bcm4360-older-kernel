@@ -11,7 +11,40 @@ DKMS and rebuilt automatically for every new kernel:
   only Broadcom's microcode and data tables, cut out of Broadcom's download at
   install time. It is an install option, and `bcm4360` is its fallback.
 
-## What's new
+## Linux 5.15 backport
+
+This fork adapts the open `bcm4360_open` driver from
+[xZinio/bcm4360 1.2.2](https://github.com/xZinio/bcm4360/tree/f7a1af6e4642a527ab228626bc2681789784896b)
+to the Linux 5.15 wireless stack. It leaves the hybrid `bcm4360` driver
+unchanged. The changes target 5.15 directly, so use upstream for kernels
+6.17 and newer. Other kernel versions are untested.
+
+**Build only.** With matching kernel headers and build tools installed,
+run these commands to produce `bcm4360_open.ko` without installing or loading it.
+
+```sh
+git clone https://github.com/sebinsuresh/bcm4360-older-kernel.git
+cd bcm4360-older-kernel
+make open
+```
+
+Loading the module still requires Broadcom's microcode and data tables in
+`/lib/firmware/bcm4360/bcm4360-data.bin`. The upstream DKMS installation
+and fallback procedure below remains unverified on Linux 5.15.
+
+### What changed
+
+- The firmware loader and wireless interface use the 5.15 header
+  `<asm/unaligned.h>` for unaligned memory access.
+- The driver reads association state and the association ID from
+  `vif->bss_conf`, and HT/VHT capabilities directly from the station.
+  These fields predate the newer per-link layout.
+- The `stop`, `config`, `bss_info_changed` and `conf_tx` callbacks match
+  the 5.15 mac80211 signatures. The driver uses the existing `.tx` and
+  `.config` paths for transmission and channel changes, omitting newer
+  queue and channel-context helpers unavailable in 5.15.
+
+## What's new upstream
 
 **1.2.2**
 
@@ -113,13 +146,16 @@ lspci -nn | grep -i '14e4:43a'
 ```
 
 The driver handles PCI IDs `14e4:43a0` (all MacBook Airs with this chip),
-`14e4:43a1`, `14e4:43a2` and `14e4:4360`. It is tested on a MacBookAir7,2
-with Arch Linux and kernel 7.2. Other distributions should work but are
-untested. It needs a 64‑bit x86 CPU without Intel CET/IBT (10th generation
+`14e4:43a1`, `14e4:43a2` and `14e4:4360`. Upstream tested a MacBookAir7,2
+with Arch Linux and kernel 7.2.
+It needs a 64‑bit x86 CPU without Intel CET/IBT (10th generation
 or older, as in every MacBook Air with this chip), because Broadcom's
 code does not support CET.
 
-## Install
+## Install (upstream)
+
+The following instructions target the original repository. For the 5.15
+fork, use the [build steps above](#linux-515-backport).
 
 **1. Have an internet connection.** The install downloads Broadcom's code
 (2.9 MB, checksum‑verified) from broadcom.com. If Wi‑Fi doesn't work yet, use
@@ -158,7 +194,7 @@ sudo sh scripts/install.sh --open
 ```
 
 It also cuts the microcode and tables out of Broadcom's download into
-`/lib/firmware/bcm4360/`. `bcm4360_open` needs Linux 6.17 or newer.
+`/lib/firmware/bcm4360/`. Upstream `bcm4360_open` needs Linux 6.17 or newer.
 `bcm4360` is installed with it and stays the fallback. To go back, run
 `install.sh` without `--open` and reboot.
 

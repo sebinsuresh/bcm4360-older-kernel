@@ -4,7 +4,7 @@
  * crypto in software); the core does what the hardware needs.
  */
 #include <linux/module.h>
-#include <linux/unaligned.h>
+#include <asm/unaligned.h>
 
 #include "drv.h"
 
@@ -638,7 +638,7 @@ static int bcm4360_start(struct ieee80211_hw *ieee)
 	return err ? -EIO : 0;
 }
 
-static void bcm4360_stop(struct ieee80211_hw *ieee, bool suspend)
+static void bcm4360_stop(struct ieee80211_hw *ieee)
 {
 	struct bcm4360_dev *dev = ieee->priv;
 
@@ -690,7 +690,7 @@ static void bcm4360_remove_interface(struct ieee80211_hw *ieee, struct ieee80211
 	WRITE_ONCE(dev->vif, NULL);
 }
 
-static int bcm4360_config(struct ieee80211_hw *ieee, int radio_idx, u32 changed)
+static int bcm4360_config(struct ieee80211_hw *ieee, u32 changed)
 {
 	struct bcm4360_dev *dev = ieee->priv;
 	struct ieee80211_conf *conf = &ieee->conf;
@@ -724,7 +724,7 @@ static int bcm4360_config(struct ieee80211_hw *ieee, int radio_idx, u32 changed)
 }
 
 static void bcm4360_bss_info_changed(struct ieee80211_hw *ieee, struct ieee80211_vif *vif,
-				     struct ieee80211_bss_conf *info, u64 changed)
+				     struct ieee80211_bss_conf *info, u32 changed)
 {
 	struct bcm4360_dev *dev = ieee->priv;
 	struct bcm4360_bss bss;
@@ -734,7 +734,7 @@ static void bcm4360_bss_info_changed(struct ieee80211_hw *ieee, struct ieee80211
 			 BSS_CHANGED_BEACON_INT | BSS_CHANGED_BASIC_RATES |
 			 BSS_CHANGED_BEACON_INFO)))
 		return;
-	if ((changed & BSS_CHANGED_ASSOC) && !vif->cfg.assoc) {
+	if ((changed & BSS_CHANGED_ASSOC) && !vif->bss_conf.assoc) {
 		/* ps-keys.md 1.2 step 4: power save waits for the group key of the next handshake */
 		spin_lock_bh(&dev->lock);
 		dev->wpa_seen = dev->group_seen = false;
@@ -745,8 +745,8 @@ static void bcm4360_bss_info_changed(struct ieee80211_hw *ieee, struct ieee80211
 	if (info->bssid)
 		memcpy(bss.bssid, info->bssid, ETH_ALEN);
 	memcpy(dev->bssid, bss.bssid, ETH_ALEN);
-	bss.associated = vif->cfg.assoc;
-	bss.aid = vif->cfg.aid;
+	bss.associated = vif->bss_conf.assoc;
+	bss.aid = vif->bss_conf.aid;
 	bss.beacon_int = info->beacon_int;
 	bss.dtim_period = info->dtim_period;
 	bss.short_slot = info->use_short_slot;
@@ -802,7 +802,7 @@ static void bcm4360_sw_scan_complete(struct ieee80211_hw *ieee, struct ieee80211
 }
 
 static int bcm4360_conf_tx(struct ieee80211_hw *ieee, struct ieee80211_vif *vif,
-			   unsigned int link_id, u16 ac,
+			   u16 ac,
 			   const struct ieee80211_tx_queue_params *q)
 {
 	struct bcm4360_dev *dev = ieee->priv;
@@ -828,8 +828,8 @@ static u64 bcm4360_get_tsf(struct ieee80211_hw *ieee, struct ieee80211_vif *vif)
 /* ampdu.md 1.3: the most MPDUs in an A-MPDU to this peer, by its spatial streams */
 static u8 bcm4360_ampdu_max_mpdus(struct ieee80211_sta *sta)
 {
-	if (sta->deflink.vht_cap.vht_supported) {
-		u16 map = le16_to_cpu(sta->deflink.vht_cap.vht_mcs.rx_mcs_map);
+	if (sta->vht_cap.vht_supported) {
+		u16 map = le16_to_cpu(sta->vht_cap.vht_mcs.rx_mcs_map);
 
 		if (((map >> 4) & 3) != IEEE80211_VHT_MCS_NOT_SUPPORTED)
 			return 64;
@@ -837,9 +837,9 @@ static u8 bcm4360_ampdu_max_mpdus(struct ieee80211_sta *sta)
 			return 32;
 		return 48;
 	}
-	if (sta->deflink.ht_cap.mcs.rx_mask[2])
+	if (sta->ht_cap.mcs.rx_mask[2])
 		return 64;
-	if (!sta->deflink.ht_cap.mcs.rx_mask[1])
+	if (!sta->ht_cap.mcs.rx_mask[1])
 		return 32;
 	return 48;
 }
@@ -863,7 +863,7 @@ static int bcm4360_ampdu_action(struct ieee80211_hw *ieee, struct ieee80211_vif 
 		spin_lock_bh(&dev->lock);
 		bcm4360_core_ampdu_tx_start(dev->core, ps->peer, tid, params->ssn,
 					    bcm4360_ampdu_max_mpdus(sta),
-					    sta->deflink.ht_cap.ampdu_density);
+					    sta->ht_cap.ampdu_density);
 		spin_unlock_bh(&dev->lock);
 		ieee80211_start_tx_ba_cb_irqsafe(vif, sta->addr, tid);
 		return 0;
@@ -1000,7 +1000,7 @@ static void bcm4360_mgd_prepare_tx(struct ieee80211_hw *ieee, struct ieee80211_v
 		       info->subtype != IEEE80211_STYPE_ASSOC_REQ &&
 		       info->subtype != IEEE80211_STYPE_REASSOC_REQ))
 		return;
-	reassoc = vif->cfg.assoc && info->subtype == IEEE80211_STYPE_REASSOC_REQ;
+	reassoc = vif->bss_conf.assoc && info->subtype == IEEE80211_STYPE_REASSOC_REQ;
 	spin_lock_bh(&dev->lock);
 	if (dev->up)
 		(void)bcm4360_core_join_start(dev->core, dev->chanspec, bssid,
@@ -1054,7 +1054,6 @@ static void bcm4360_rfkill_work(struct work_struct *work)
 
 static const struct ieee80211_ops bcm4360_ops = {
 	.tx = bcm4360_tx,
-	.wake_tx_queue = ieee80211_handle_wake_tx_queue,
 	.start = bcm4360_start,
 	.stop = bcm4360_stop,
 	.add_interface = bcm4360_add_interface,
@@ -1073,10 +1072,6 @@ static const struct ieee80211_ops bcm4360_ops = {
 	.update_tkip_key = bcm4360_update_tkip_key,
 	.mgd_prepare_tx = bcm4360_mgd_prepare_tx,
 	.mgd_complete_tx = bcm4360_mgd_complete_tx,
-	.add_chanctx = ieee80211_emulate_add_chanctx,
-	.remove_chanctx = ieee80211_emulate_remove_chanctx,
-	.change_chanctx = ieee80211_emulate_change_chanctx,
-	.switch_vif_chanctx = ieee80211_emulate_switch_vif_chanctx,
 };
 
 const struct ieee80211_ops *bcm4360_mac80211_ops_get(void)
