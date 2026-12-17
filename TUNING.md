@@ -25,3 +25,24 @@ The initial baseline coincided with thermal management activity. This sequential
 Reloading exponent 3 with 32 posted buffers gave 216.5, 200.9 and 200.5 Mbps over three 30-second transfers. All six streams matched receiver counts in each run. Three of 90 pings missed their one-second deadlines. The largest sampling interval was 1.033 s. A build ran during part of the validation, so host load was not identical.
 
 After restoring the original open driver the three 10-second results were 113.2, 118.4 and 127.7 Mbps with 2/31 pings missed. The median for the 10-second exponent 3 screen was 91% higher than that recheck. These observations need longer validation and do not establish a speed advantage over the separate patched wl workaround.
+
+## Follow-up trials
+
+The original six 45-second workloads on the 65535-byte setting with 32 posted buffers completed without a TCP error or loss of carrier. Receiver totals matched all sender counts. Eight of 270 pings timed out. The largest sample interval was 1.021 s. Means below use three trials per case. The three drivers were tested at different times and wl used power saving. This is a comparison of observed results, not a controlled estimate of the driver's effect.
+
+| Driver setting | Sustained Mbps | Short connections Mbps |
+|---|---|---|
+| Original | 100.0 | 90.7 |
+| Exponent 3 | 216.4 | 147.6 |
+| Earlier patched wl with VHT off | 198.1 | 168.3 |
+
+Separate experimental builds explored other settings. Those changes are excluded from the recommended build.
+
+* 128 KiB with 96 posted buffers and 4 microsecond minimum spacing reached a 206.9 Mbps median. One of three attempts at the same limit with 8 microsecond spacing timed out. The 64 KiB controls before and after had medians of 191.7 and 180.1 Mbps with 3 and 4 missed pings respectively. Both controls exceeded the screen's ping-loss threshold, so the 128 KiB result needs replication.
+* With RX exponent 3, limiting TX aggregates to 8 or 16 frames produced medians of 144.9 and 185.0 Mbps. Median LAN ping times among replies were 322 and 244 ms. With default TX limits they were 124.5 and 184 ms in the two control batches. One control stream timed out. Disabling TX aggregation caused repeated connectivity failures and invoked recovery. Do not assume short trial success guarantees reliability.
+
+The recommended experimental configuration remains rx_exp=3 extra_rx=0 with normal TX aggregation. The driver defaults remain unchanged. Reproduce with a local LAN sender, log partial failures and ping deadlines separately, and verify the actual module parameters for each trial.
+
+## Load sensitivity
+
+Three uncapped 15-second single-stream downloads with exponent 3 measured 231.1, 229.2 and 224.3 Mbps, with 0/46 ping misses. The same run's attempted 150 Mbps cap across six streams achieved only 46.6–48.9 Mbps. The sender slept much longer than requested, so exclude that portion from comparisons at 150 Mbps. Allowing the sender to catch up by up to 250 ms after delayed wakeups produced 147.1, 148.3 and 148.5 Mbps with 1/45 pings missed. Catch-up can make traffic bursty.
