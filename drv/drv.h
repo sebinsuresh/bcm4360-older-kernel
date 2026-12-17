@@ -7,6 +7,8 @@
 #ifndef BCM4360_DRV_H
 #define BCM4360_DRV_H
 
+#include <linux/mutex.h>
+#include <net/gro_cells.h>
 #include <linux/pci.h>
 #include <linux/firmware.h>
 #include <linux/skbuff.h>
@@ -54,6 +56,10 @@ struct bcm4360_dev {
 
 	/* serialises every call into the core but bcm4360_core_isr() */
 	spinlock_t lock;
+	/* Serialize mac80211 delivery from the IRQ thread and workqueues. */
+	struct mutex delivery_lock;
+	struct gro_cells gro;
+	bool gro_active;
 	/* frames and transmit status the core reported while the lock was
 	 * held, handed to mac80211 after it is released; txdropq: frames the core
 	 * gave back without a status (bcm4360_plat_txdrop) */

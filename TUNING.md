@@ -46,3 +46,20 @@ The recommended experimental configuration remains rx_exp=3 extra_rx=0 with norm
 ## Load sensitivity
 
 Three uncapped 15-second single-stream downloads with exponent 3 measured 231.1, 229.2 and 224.3 Mbps, with 0/46 ping misses. The same run's attempted 150 Mbps cap across six streams achieved only 46.6–48.9 Mbps. The sender slept much longer than requested, so exclude that portion from comparisons at 150 Mbps. Allowing the sender to catch up by up to 250 ms after delayed wakeups produced 147.1, 148.3 and 148.5 Mbps with 1/45 pings missed. Catch-up can make traffic bursty.
+
+## Optional generic receive offload
+
+With `rx_exp=3 extra_rx=0`, add `use_gro=1` at module load for the short-connection candidate. Default off. The driver feeds the frames decoded by mac80211 into per-CPU Linux GRO cells. The usual path calls ieee80211_rx_ni per packet. The GRO path serializes delivery to mac80211 and initializes and destroys the cells with the station interface. This is separate from over-the-air A-MPDU aggregation.
+
+Two rounds used six simultaneous LAN downloads per trial and reversed the order of the two settings. Each cell below contains three separate 25-second runs in decimal Mbps. Short connections were replaced after 2 MiB. Both builds used the same GRO path. The second build removed the experimental list-only switch and left serialization off in the original path.
+
+| Order | GRO | Sustained | Short connections |
+|---|---|---|---|
+| 1 | on | 234.4, 270.7, 239.8 | 236.2, 230.9, 228.0 |
+| 2 | off | 254.4, 247.8, 255.8 | 185.7, 193.8, 197.9 |
+| 3 | off | 278.3, 275.7, 269.1 | 196.3, 187.3, 201.3 |
+| 4 | on | 247.9, 258.0, 251.1 | 223.4, 239.5, 237.0 |
+
+All 24 transfers passed endpoint byte-count checks. During receiver activity the receiver missed 0/302 peer pings with GRO and 1/301 without it. Largest sample gap 1.009 s. Overall short mean 232.5 vs 193.7 Mbps (+20%), sustained 250.3 vs 263.5 Mbps (-5%). Host TCP counters during short transfers showed roughly 123–170 incoming segments per MB with GRO versus 661–692 without. These counters include background traffic. This supports reduced processing overhead but does not isolate the cause of the speed difference. Results are specific to these short workloads. Long runs, suspend and roaming remain untested.
+
+Other experiments included transmit rate masks, 128 KiB VHT aggregation with 32 buffers, software crypto, list-only delivery, and advertising receive LDPC. None consistently beat the control on this link. The LDPC test confirmed the router responded to the capability, with the fraction of coded VHT frames going from approximately zero to nearly all. Keep these experiments out of the default build.

@@ -66,7 +66,9 @@ u16 bcm4360_chanspec_of(const struct cfg80211_chan_def *def)
 	}
 }
 
-/* Test only. Limit the advertised VHT aggregate to the HT maximum. */
+static bool use_gro;
+module_param(use_gro, bool, 0444);
+MODULE_PARM_DESC(use_gro, "Enable per-CPU receive offload after mac80211 decapsulation");
 static unsigned int rx_exp;
 module_param(rx_exp, uint, 0444);
 MODULE_PARM_DESC(rx_exp, "VHT maximum RX A-MPDU exponent, 0 to 3");
@@ -118,7 +120,7 @@ static void bcm4360_init_bands(struct bcm4360_dev *dev)
 			vht->vht_supported = true;
 			vht->cap = IEEE80211_VHT_CAP_SHORT_GI_80 | IEEE80211_VHT_CAP_RXSTBC_1 |
 				   IEEE80211_VHT_CAP_MAX_MPDU_LENGTH_3895 |
-                   (min(rx_exp, 3U) << IEEE80211_VHT_CAP_MAX_A_MPDU_LENGTH_EXPONENT_SHIFT);
+				   (min(rx_exp, 3U) << IEEE80211_VHT_CAP_MAX_A_MPDU_LENGTH_EXPONENT_SHIFT);
 			vht->vht_mcs.rx_mcs_map = cpu_to_le16(vht_map);
 			vht->vht_mcs.tx_mcs_map = cpu_to_le16(vht_map);
 		}
@@ -460,6 +462,7 @@ static void bcm4360_tkip_rx_next(struct bcm4360_dev *dev, struct sk_buff *skb, u
  * mac80211; called without the lock */
 void bcm4360_deliver(struct bcm4360_dev *dev)
 {
+	LIST_HEAD(decoded);
 	struct sk_buff_head rxq, txsq, txdropq;
 	struct ieee80211_vif *vif;
 	struct sk_buff *skb;
@@ -469,6 +472,10 @@ void bcm4360_deliver(struct bcm4360_dev *dev)
 	bool got_rx = false, got_rssi = false;
 	s8 rssi = 0;
 
+	/* The IRQ thread, timers and stop work may all drain these queues.
+	 * Serialize rx_list and TX status without holding the hardware lock. */
+	if (use_gro)
+		mutex_lock(&dev->delivery_lock);
 	__skb_queue_head_init(&rxq);
 	__skb_queue_head_init(&txsq);
 	__skb_queue_head_init(&txdropq);
@@ -479,6 +486,12 @@ void bcm4360_deliver(struct bcm4360_dev *dev)
 	spin_unlock_bh(&dev->lock);
 	bcm4360_txdrop(dev, &txdropq);
 
+	/* mac80211 wants BH disabled and an RCU read section for rx_list.
+	 * Keep the same CPU through gro_cells_receive. */
+	if (use_gro) {
+		local_bh_disable();
+		rcu_read_lock();
+	}
 	while ((skb = __skb_dequeue(&rxq))) {
 		struct bcm4360_rxstatus rs;
 
@@ -523,7 +536,24 @@ void bcm4360_deliver(struct bcm4360_dev *dev)
 			}
 		}
 		got_rx = true;
-		ieee80211_rx_ni(dev->ieee, skb);
+		if (use_gro)
+			ieee80211_rx_list(dev->ieee, NULL, skb, &decoded);
+		else
+			ieee80211_rx_ni(dev->ieee, skb);
+	}
+	if (use_gro) {
+		if (dev->gro_active) {
+			struct sk_buff *next;
+
+			list_for_each_entry_safe(skb, next, &decoded, list) {
+				skb_list_del_init(skb);
+				gro_cells_receive(&dev->gro, skb);
+			}
+		} else if (!list_empty(&decoded)) {
+			netif_receive_skb_list(&decoded);
+		}
+		rcu_read_unlock();
+		local_bh_enable();
 	}
 	if (got_rx || got_rssi) {
 		spin_lock_bh(&dev->lock);
@@ -621,6 +651,8 @@ void bcm4360_deliver(struct bcm4360_dev *dev)
 			local_bh_enable();
 		}
 	}
+	if (use_gro)
+		mutex_unlock(&dev->delivery_lock);
 }
 
 /* ------------------------------------------------------------ operations */
@@ -682,6 +714,19 @@ static int bcm4360_add_interface(struct ieee80211_hw *ieee, struct ieee80211_vif
 		return -EBUSY;
 	if (vif->type != NL80211_IFTYPE_STATION)
 		return -EOPNOTSUPP;
+	if (use_gro) {
+		struct wireless_dev *wdev = ieee80211_vif_to_wdev(vif);
+		int err;
+
+		if (!wdev || !wdev->netdev)
+			return -ENODEV;
+		mutex_lock(&dev->delivery_lock);
+		err = gro_cells_init(&dev->gro, wdev->netdev);
+		dev->gro_active = !err;
+		mutex_unlock(&dev->delivery_lock);
+		if (err)
+			return err;
+	}
 	WRITE_ONCE(dev->vif, vif);	/* bcm4360_deliver() reads it without the lock */
 	spin_lock_bh(&dev->lock);
 	bcm4360_core_set_macaddr(dev->core, vif->addr);
@@ -694,6 +739,12 @@ static void bcm4360_remove_interface(struct ieee80211_hw *ieee, struct ieee80211
 	struct bcm4360_dev *dev = ieee->priv;
 
 	WRITE_ONCE(dev->vif, NULL);
+	if (use_gro) {
+		mutex_lock(&dev->delivery_lock);
+		dev->gro_active = false;
+		mutex_unlock(&dev->delivery_lock);
+		gro_cells_destroy(&dev->gro);
+	}
 }
 
 static int bcm4360_config(struct ieee80211_hw *ieee, u32 changed)

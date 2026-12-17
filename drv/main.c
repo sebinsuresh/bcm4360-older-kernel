@@ -227,6 +227,7 @@ static int bcm4360_probe(struct pci_dev *pdev, const struct pci_device_id *id)
 	dev->ieee = ieee;
 	dev->pdev = pdev;
 	spin_lock_init(&dev->lock);
+	mutex_init(&dev->delivery_lock);
 	skb_queue_head_init(&dev->rxq);
 	skb_queue_head_init(&dev->txsq);
 	skb_queue_head_init(&dev->txdropq);
