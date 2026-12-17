@@ -8,11 +8,16 @@
  */
 #include "core.h"
 #include <linux/moduleparam.h>
-static bool extra_rx;
-module_param(extra_rx, bool, 0444);
 #include <bcm4360/bmac_attach.h>
 #include <bcm4360/phy_api.h>
 #include <bcm4360/clm.h>
+
+static bool extra_rx;
+module_param(extra_rx, bool, 0444);
+
+static bool rx_batch;
+module_param(rx_batch, bool, 0444);
+MODULE_PARM_DESC(rx_batch, "Drain up to 64 RX frames per pass and post at least 96 buffers");
 
 #define TICK_MS		1000
 
@@ -71,7 +76,9 @@ static bool alloc_blocks(struct bcm4360_core *c)
 	c->tunables[0] = 256;
 	c->tunables[1] = 256;
 	c->tunables[2] = 2048;
-	c->tunables[3] = extra_rx ? 96 : 32;
+	c->tunables[3] = (extra_rx || rx_batch) ? 96 : 32;
+	/* Keep the software budget separate from the chip's tunables override. */
+	c->rx_bound = rx_batch ? 64 : 32;
 	c->tunables[14] = 16;
 
 	FIELD(c->wlc, WLC_PUB, void *) = c->pub;

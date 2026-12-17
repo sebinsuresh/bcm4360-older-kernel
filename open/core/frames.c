@@ -25,7 +25,6 @@
 #define HW_DEFINTMASK		0x09c
 #define WLC_PENDING_CMD		0x14c
 
-#define RX_BOUND		32	/* tunable word 14 (frames.md 1.1) */
 #define TXSTATUS_BOUND		8	/* tunable word 15 (frames.md 4.1) */
 
 void bcm4360_core_intrsoff(struct bcm4360_core *c)
@@ -159,7 +158,8 @@ static bool dpc_bits(struct bcm4360_core *c, u32 s, u32 bound)
 bool bcm4360_core_dpc(struct bcm4360_core *c, u32 budget)
 {
 	void *hw;
-	u32 s, t, bound = RX_BOUND;
+	u32 s, t, bound = c->rx_bound;
+	bool removed;
 
 	if (!c->up || !c->wlc)
 		return false;
@@ -168,10 +168,15 @@ bool bcm4360_core_dpc(struct bcm4360_core *c, u32 budget)
 		bound = budget;
 	if (c->fr.resched) {
 		t = core_intstatus(c, false);
-		if (t != 0xffffffff)
+		/* core_intstatus already checked MACCONTROL. Avoid a second
+		 * synchronous PCI read on every continuation. */
+		removed = t == 0xffffffff;
+		if (!removed)
 			FIELD(hw, HW_INTSTATUS, u32) |= t;
+	} else {
+		removed = core_deviceremoved(c);
 	}
-	if (core_deviceremoved(c)) {
+	if (removed) {
 		bcm4360_plat_note(c->plat, "fatal: device gone (dpc)", 0);
 		bcm4360_plat_fatal(c->plat);	/* the glue's wl_down */
 		return false;
