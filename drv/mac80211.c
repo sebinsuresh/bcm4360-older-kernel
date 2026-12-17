@@ -647,8 +647,10 @@ void bcm4360_deliver(struct bcm4360_dev *dev)
 		vif = READ_ONCE(dev->vif);
 		if (bar && vif) {
 			local_bh_disable();
+			/* mac80211 copies ssn directly into start_seq_num.
+			 * The low four bits are reserved for the fragment. */
 			ieee80211_send_bar(vif, agg_ra, agg_tid,
-					   (agg_seq + 1) & (IEEE80211_SN_MODULO - 1));
+					   IEEE80211_SN_TO_SEQ(ieee80211_sn_inc(agg_seq)));
 			local_bh_enable();
 		}
 	}
