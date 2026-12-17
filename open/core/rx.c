@@ -301,8 +301,16 @@ bool core_rx_run(struct bcm4360_core *c, u32 bound)
 		taken++;
 	}
 	bcm4360_dma_rxfill(di);
-	if (!head)
+	c->fr.work.rx_polls++;
+	if (!head) {
+		c->fr.work.rx_empty++;
 		return false;
+	}
+	c->fr.work.rx_taken += taken;
+	if (taken == bound)
+		c->fr.work.rx_full++;
+	if (taken > 32)
+		c->fr.work.rx_over32++;
 	lo = d11_read32(c->hw, D11_TSF_LOW);
 	hi = d11_read32(c->hw, D11_TSF_HIGH);	/* extra to wlc_bmac_recv: for the 64-bit TSF */
 	for (p = head; p; p = next) {

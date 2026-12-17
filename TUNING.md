@@ -63,3 +63,34 @@ Two rounds used six simultaneous LAN downloads per trial and reversed the order 
 All 24 transfers passed endpoint byte-count checks. During receiver activity the receiver missed 0/302 peer pings with GRO and 1/301 without it. Largest sample gap 1.009 s. Overall short mean 232.5 vs 193.7 Mbps (+20%), sustained 250.3 vs 263.5 Mbps (-5%). Host TCP counters during short transfers showed roughly 123–170 incoming segments per MB with GRO versus 661–692 without. These counters include background traffic. This supports reduced processing overhead but does not isolate the cause of the speed difference. Results are specific to these short workloads. Long runs, suspend and roaming remain untested.
 
 Other experiments included transmit rate masks, 128 KiB VHT aggregation with 32 buffers, software crypto, list-only delivery, and advertising receive LDPC. None consistently beat the control on this link. The LDPC test confirmed the router responded to the capability, with the fraction of coded VHT frames going from approximately zero to nearly all. Keep these experiments out of the default build.
+
+## Receive batching experiment
+
+With `rx_batch=1`, the deferred handler can take 64 frames per pass.
+The default is 32. The caller can still request a smaller budget. The
+larger mode requests the same extra buffer reserve as `extra_rx=1`.
+Chip-specific attach code may already post more buffers than either
+setting requests. Neither switch changes the advertised aggregation limit.
+
+For a queued burst of 38 frames, the larger budget permits one refill
+and one pair of timestamp reads instead of two. A group seen over the air
+may reach DMA in smaller pieces. A larger pass can also keep the driver
+lock held longer and delay delivery to mac80211. No hardware speed or
+stability result is available for this change.
+
+For a controlled comparison use the same module with `rx_exp=3 extra_rx=1`,
+keep GRO fixed and vary only `rx_batch`. Subtract two `ethtool -S` samples
+from the same association. The counters cover the whole radio and reset
+when the core comes up.
+
+* `rx_dma_frames / rx_dma_polls` gives mean frames taken per receive pass
+  before frame validation. `rx_dma_empty` counts passes that took none.
+* `rx_dma_full` counts passes that reached the budget. This schedules a
+  follow-up even when the queue just emptied. `rx_dma_over32` counts
+  passes that actually used the larger budget.
+* `tx_status_full / tx_status_polls` gives the fraction of transmit status
+  passes that reached their separate limit, including during downloads.
+
+Run `tests/rx-batch.sh` without hardware to check the deferred handler and
+receive loop against a simulated FIFO. Short frames exercise disposal and
+ordering. The test does not model radio timing or decode valid payloads.

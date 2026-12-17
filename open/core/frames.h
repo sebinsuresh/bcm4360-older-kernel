@@ -63,6 +63,7 @@ struct core_ampdu {
 };
 
 struct core_frames {
+	struct bcm4360_work_stats work;
 	/* interrupts (frames.md 2) */
 	bool resched;		/* the last deferred run left work: re-read the status first */
 	u32 txphyerr;		/* count of MI_PHYTXERR */

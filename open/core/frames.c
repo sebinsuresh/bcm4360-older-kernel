@@ -116,8 +116,11 @@ static bool dpc_bits(struct bcm4360_core *c, u32 s, u32 bound)
 
 	if (s & MI_TFS) {
 		more = core_txstatus_run(c, TXSTATUS_BOUND, &fatal);
-		if (more)
+		c->fr.work.tx_polls++;
+		if (more) {
+			c->fr.work.tx_full++;
 			FIELD(hw, HW_INTSTATUS, u32) |= MI_TFS;
+		}
 		if (fatal) {
 			bcm4360_plat_note(c->plat, "fatal: transmit status", s);
 			bcm4360_plat_fatal(c->plat);
@@ -198,4 +201,9 @@ bool bcm4360_core_dpc(struct bcm4360_core *c, u32 budget)
 	c->fr.resched = false;
 	bcm4360_core_intrson(c);
 	return false;
+}
+
+void bcm4360_core_work_stats(struct bcm4360_core *c, struct bcm4360_work_stats *out)
+{
+	*out = c->fr.work;
 }

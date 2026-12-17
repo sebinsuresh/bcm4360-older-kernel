@@ -197,6 +197,13 @@ u32 bcm4360_core_tx_headroom(struct bcm4360_core *c);
 #define BCM4360_RX_DROP_REASONS	6
 void bcm4360_core_rx_stats(struct bcm4360_core *c, u32 *frames, u32 *drop);
 
+/* Software work counters since core up, sampled under the platform lock. */
+struct bcm4360_work_stats {
+	u64 rx_polls, rx_empty, rx_full, rx_taken, rx_over32;
+	u64 tx_polls, tx_full;
+};
+void bcm4360_core_work_stats(struct bcm4360_core *c, struct bcm4360_work_stats *out);
+
 /* A-MPDU transmit sessions (docs/re/spec/ampdu.md 1, 3.1). The hardware needs nothing
  * for a session: these set what the core puts into the headers of the session's MPDUs.
  * `peer` is the platform's index of a station (< BCM4360_AMPDU_NPEERS).

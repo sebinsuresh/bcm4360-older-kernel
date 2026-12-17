@@ -4,6 +4,7 @@
  * crypto in software); the core does what the hardware needs.
  */
 #include <linux/module.h>
+#include <linux/ethtool.h>
 #include <asm/unaligned.h>
 
 #include "drv.h"
@@ -1109,7 +1110,46 @@ static void bcm4360_rfkill_work(struct work_struct *work)
  * every 2 s only while the radio is disabled). The core reports changes itself instead:
  * from the watchdog while up, from the radio monitor while the switch holds it down. */
 
+static const char bcm4360_stats[][ETH_GSTRING_LEN] = {
+	"rx_dma_polls", "rx_dma_empty", "rx_dma_full", "rx_dma_frames",
+	"rx_dma_over32", "tx_status_polls", "tx_status_full",
+};
+
+static int bcm4360_get_et_sset_count(struct ieee80211_hw *hw,
+				     struct ieee80211_vif *vif, int sset)
+{
+	return sset == ETH_SS_STATS ? ARRAY_SIZE(bcm4360_stats) : 0;
+}
+
+static void bcm4360_get_et_strings(struct ieee80211_hw *hw, struct ieee80211_vif *vif,
+				   u32 sset, u8 *data)
+{
+	if (sset == ETH_SS_STATS)
+		memcpy(data, bcm4360_stats, sizeof(bcm4360_stats));
+}
+
+static void bcm4360_get_et_stats(struct ieee80211_hw *hw, struct ieee80211_vif *vif,
+				 struct ethtool_stats *stats, u64 *data)
+{
+	struct bcm4360_dev *dev = hw->priv;
+	struct bcm4360_work_stats w;
+
+	spin_lock_bh(&dev->lock);
+	bcm4360_core_work_stats(dev->core, &w);
+	spin_unlock_bh(&dev->lock);
+	data[0] = w.rx_polls;
+	data[1] = w.rx_empty;
+	data[2] = w.rx_full;
+	data[3] = w.rx_taken;
+	data[4] = w.rx_over32;
+	data[5] = w.tx_polls;
+	data[6] = w.tx_full;
+}
+
 static const struct ieee80211_ops bcm4360_ops = {
+	.get_et_sset_count = bcm4360_get_et_sset_count,
+	.get_et_strings = bcm4360_get_et_strings,
+	.get_et_stats = bcm4360_get_et_stats,
 	.tx = bcm4360_tx,
 	.start = bcm4360_start,
 	.stop = bcm4360_stop,
