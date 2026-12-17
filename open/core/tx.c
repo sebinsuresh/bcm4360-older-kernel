@@ -372,8 +372,13 @@ int bcm4360_core_tx(struct bcm4360_core *c, void *pkt, const struct bcm4360_txpa
 	c->fr.txid++;
 	/* frames.md 3.8: the FIFO's pending count. A post that fails has given the
 	 * packet to core_tx_drop() already, so it is taken either way (0 or 1). */
-	if (!bcm4360_dma_txfast(di, pkt, true))
+	if (!bcm4360_dma_txfast(di, pkt, true)) {
 		tx_pending(c, p->fifo, 1);
+		if (p->fifo == 1) {	/* best effort, including the new post */
+			c->fr.work.tx_be_posts++;
+			c->fr.work.tx_be_pending_sum += bcm4360_dma_txactive(di);
+		}
+	}
 	avail = ((struct bcm4360_dma_pub *)di)->txavail;
 	if (avail < TX_STOP_BELOW) {
 		c->fr.stopped[p->fifo] = true;

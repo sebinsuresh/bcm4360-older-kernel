@@ -189,6 +189,12 @@ s32 bcm4360_cca_env_stats_read(void *wlc, u32 v[9])
 	s32 r = 0;
 
 	MAC_CALL(wlc, r = bcm4360_bmac_cca_stats_get(m, v));
+	/* Reuse the watchdog snapshot so ethtool does no register I/O. */
+	if (!r) {
+		struct bcm4360_work_stats *w = &WLCC(wlc)->fr.work;
+
+		hw_memcpy(w->cca, v, sizeof(w->cca));
+	}
 	return r;
 }
 

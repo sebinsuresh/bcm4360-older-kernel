@@ -135,3 +135,60 @@ A 32-frame threshold averaged 235.4 Mbps. At 48 frames one trial failed
 stream verification. Using the peer's minimum transmit spacing gave
 234.3 and 279.8 Mbps alongside the second round. None of those experimental
 settings was retained. These are short speed checks only.
+
+## Diagnosing busy channels and transmit queues
+
+The download receiver sends TCP acknowledgments through the best-effort
+transmit FIFO. Two counters in `ethtool -S` measure how full that FIFO
+is when the driver posts a new frame. Divide the change in
+`tx_be_pending_sum` by the change in `tx_be_posts` for the average number
+of outstanding descriptors seen by new posts, including each post itself.
+This weights busy periods more heavily. A zero denominator means no sample.
+The software counters reset on core startup.
+
+The `cca_*` fields expose a cached snapshot of the first six hardware
+counter words already read by the channel statistics code. Reading ethtool
+does not trigger extra register reads. Use samples several seconds apart
+on the same channel, without reassociation or a reset. Subtract modulo
+2^32 and divide the delta for each busy category by the `cca_tsf` delta
+in microseconds. Skip unchanged timestamps and intervals with discontinuities.
+The counters can wrap in about 72 minutes.
+
+* `cca_tx` and `cca_own` together form the driver's own-network busy time.
+* `cca_other_a` and `cca_other_b` together form the other busy category.
+* `cca_interference` is the firmware's interference estimate.
+
+These fields describe the receiver's observations. They cannot identify
+individual transmitters or distinguish all traffic on the two wireless hops.
+
+In short LAN experiments, a larger advertised receive aggregate raised
+the estimated mean group size from about 37 to 51. One combined trial
+lost its association. A separate queue experiment experienced a local
+disconnect during its control. Restricting the best-effort FIFO to
+64 outstanding descriptors moved drops to the host queue. An experimental
+DMA32 allocator removed the receive ring's software bounce buffers, but
+download gains did not repeat consistently. None of those changes was
+retained.
+
+### TX protection experiments
+
+The driver normally requests RTS/CTS for each outgoing aggregate. An
+experiment honored mac80211's per-rate protection flags instead. We
+switched between modes on the same association using six concurrent LAN
+downloads per seven-second trial. Two rounds reversed the order, with
+three trials per mode per round, using `rx_exp=3 extra_rx=1 rx_batch=1
+rx_coalesce=1 use_gro=1`.
+
+| Mode | First mean Mbps | Reverse mean Mbps | Median Mbps overall | Mean BE descriptors at post | Reported TX failures / packets |
+|---|---:|---:|---:|---:|---:|
+| Default | 133.4 | 131.5 | 145.1 | 88.2 | 812 / 60,107 |
+| Per-rate protection | 147.2 | 124.7 | 138.0 | 73.3 | 1,538 / 67,067 |
+
+All twelve transfers passed endpoint checks. The first round included
+one slow run per mode (70.6 and 73.5 Mbps). For snapshots within those
+runs, interference occupied about 14% and 20% of elapsed TSF respectively,
+against 5–6% in the four faster trials. The counters do not establish
+causation. In a separate six-trial comparison, allowing a 24 Mbps primary
+RTS rate on eligible 80 MHz VHT traffic averaged 146.5 Mbps against 166.8
+with the default. Neither experiment showed a repeatable throughput gain.
+The original protection behavior remains in place.

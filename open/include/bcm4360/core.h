@@ -197,10 +197,13 @@ u32 bcm4360_core_tx_headroom(struct bcm4360_core *c);
 #define BCM4360_RX_DROP_REASONS	6
 void bcm4360_core_rx_stats(struct bcm4360_core *c, u32 *frames, u32 *drop);
 
-/* Software work counters since core up, sampled under the platform lock. */
+/* Sampled under the platform lock. The software counters start at core up.
+ * cca holds a raw 32-bit firmware snapshot (including the low TSF word). */
 struct bcm4360_work_stats {
 	u64 rx_polls, rx_empty, rx_full, rx_taken, rx_over32;
 	u64 tx_polls, tx_full;
+	u64 tx_be_posts, tx_be_pending_sum;
+	u32 cca[6];	/* TX, own, other A/B, interference, TSF, as in cca.c */
 };
 void bcm4360_core_work_stats(struct bcm4360_core *c, struct bcm4360_work_stats *out);
 

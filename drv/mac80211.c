@@ -1115,6 +1115,8 @@ static void bcm4360_rfkill_work(struct work_struct *work)
 static const char bcm4360_stats[][ETH_GSTRING_LEN] = {
 	"rx_dma_polls", "rx_dma_empty", "rx_dma_full", "rx_dma_frames",
 	"rx_dma_over32", "tx_status_polls", "tx_status_full",
+	"tx_be_posts", "tx_be_pending_sum",
+	"cca_tx", "cca_own", "cca_other_a", "cca_other_b", "cca_interference", "cca_tsf",
 };
 
 static int bcm4360_get_et_sset_count(struct ieee80211_hw *hw,
@@ -1146,6 +1148,14 @@ static void bcm4360_get_et_stats(struct ieee80211_hw *hw, struct ieee80211_vif *
 	data[4] = w.rx_over32;
 	data[5] = w.tx_polls;
 	data[6] = w.tx_full;
+	data[7] = w.tx_be_posts;
+	data[8] = w.tx_be_pending_sum;
+	data[9] = w.cca[0];
+	data[10] = w.cca[1];
+	data[11] = w.cca[2];
+	data[12] = w.cca[3];
+	data[13] = w.cca[4];
+	data[14] = w.cca[5];
 }
 
 static const struct ieee80211_ops bcm4360_ops = {
