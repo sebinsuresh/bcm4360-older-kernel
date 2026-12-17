@@ -230,6 +230,7 @@ struct bcm4360_core {
 
 	/* the frame path (frames.c, frames.h; docs/re/spec/frames.md) */
 	u32 rx_bound;
+	bool rx_coalesce;
 	struct core_frames fr;
 
 	/* power save and hardware keys (keys.c, ps.c; docs/re/spec/ps-keys.md) */

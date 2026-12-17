@@ -94,3 +94,44 @@ when the core comes up.
 Run `tests/rx-batch.sh` without hardware to check the deferred handler and
 receive loop against a simulated FIFO. Short frames exercise disposal and
 ordering. The test does not model radio timing or decode valid payloads.
+
+## Receive interrupt coalescing
+
+The first live trials found that fewer than 1% of receive passes used
+the larger budget with ordinary interrupt settings. One paired run gave
+192.3 Mbps at 64 frames and 185.4 at 32, with six missed peer pings in
+each group. A separate initial control had two timed-out streams. The
+budget alone has no clear speed advantage.
+
+Set `rx_coalesce=1` to request a receive interrupt after 16 frames or
+a timer expiry (timer field 160). The default stays at one frame.
+This lets more packets reach GRO together. It also adds potential latency
+for isolated packets. The driver requests at least 96 posted buffers
+in this mode. The software pass limit remains independent.
+
+Six concurrent LAN downloads, `rx_exp=3 extra_rx=1 use_gro=1 rx_batch=1`.
+Each cell gives individual verified application rates in Mbps. The first
+two rounds used experimental builds with selectable thresholds, the last
+used the final boolean switch. Controls ran before and after the candidate
+in the first two rounds.
+
+| Trial length | Default interrupt setting | 16 frames |
+|---|---|---|
+| 12 s | 256.6, 214.4, 282.0 / 242.5, 230.1, 230.6 | 250.5, 269.5, 268.5 |
+| 10 s | 235.4, 234.0 / 232.2, 144.1 | 263.1, 281.6 |
+| 10 s | 206.7, 181.1 | 233.0, 250.7 |
+
+Mean frames per receive pass rose from 2.8–4.7 to 11.3–12.4.
+In the 12 s round, system plus interrupt CPU time over the monitoring
+window fell from 26.5–26.9 to 22.5 ms per received MB. This host-wide
+estimate includes other work. The final pair missed one peer ping per
+setting. An intermediate build that omitted an unrelated GPIO field
+copy gave 184.5 and 178.0 before a 253.9 and 227.2 control, then 235.6
+and 241.9 afterwards. The copy was restored before the final trials.
+Throughput varies substantially. These results support reduced receive
+work but do not establish a sustained rate above the earlier best.
+
+A 32-frame threshold averaged 235.4 Mbps. At 48 frames one trial failed
+stream verification. Using the peer's minimum transmit spacing gave
+234.3 and 279.8 Mbps alongside the second round. None of those experimental
+settings was retained. These are short speed checks only.

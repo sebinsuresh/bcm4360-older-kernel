@@ -153,6 +153,11 @@ void core_mac_in(struct bcm4360_core *c, struct bcm4360_mac *mac, struct bcm4360
 	mac->boardflags2 = FIELD(wlc_hw, WLC_HW_BOARDFLAGS2, u32);
 	mac->machwcap = FIELD(wlc_hw, WLC_HW_MACHWCAP, u32);
 	mac->intrcvlazy = FIELD(wlc_hw, WLC_HW_INTRCVLAZY, u32);
+	/* D11 RCV_LAZY0: frame threshold in the high byte, timer in
+	 * the low bits. Keep the timer enabled for sparse traffic.
+	 * Reserve enough posted buffers for several groups. */
+	if (c->rx_coalesce)
+		mac->intrcvlazy = (16U << 24) | 160;
 	mac->gpio_chipctl = FIELD(wlc_hw, WLC_HW_GPIO_CHIPCTL, u32);
 	if (FIELD(wlc_hw, WLC_HW_BTC, void *)) {
 		void *btc = FIELD(wlc_hw, WLC_HW_BTC, void *);

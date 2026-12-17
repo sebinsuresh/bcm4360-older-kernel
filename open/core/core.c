@@ -15,6 +15,10 @@
 static bool extra_rx;
 module_param(extra_rx, bool, 0444);
 
+static bool rx_coalesce;
+module_param(rx_coalesce, bool, 0444);
+MODULE_PARM_DESC(rx_coalesce, "Group RX interrupts at 16 frames or a timeout (off by default)");
+
 static bool rx_batch;
 module_param(rx_batch, bool, 0444);
 MODULE_PARM_DESC(rx_batch, "Drain up to 64 RX frames per pass and post at least 96 buffers");
@@ -76,9 +80,10 @@ static bool alloc_blocks(struct bcm4360_core *c)
 	c->tunables[0] = 256;
 	c->tunables[1] = 256;
 	c->tunables[2] = 2048;
-	c->tunables[3] = (extra_rx || rx_batch) ? 96 : 32;
+	c->tunables[3] = (extra_rx || rx_batch || rx_coalesce) ? 96 : 32;
 	/* Keep the software budget separate from the chip's tunables override. */
 	c->rx_bound = rx_batch ? 64 : 32;
+	c->rx_coalesce = rx_coalesce;
 	c->tunables[14] = 16;
 
 	FIELD(c->wlc, WLC_PUB, void *) = c->pub;
