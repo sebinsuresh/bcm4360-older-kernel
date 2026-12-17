@@ -192,3 +192,29 @@ causation. In a separate six-trial comparison, allowing a 24 Mbps primary
 RTS rate on eligible 80 MHz VHT traffic averaged 146.5 Mbps against 166.8
 with the default. Neither experiment showed a repeatable throughput gain.
 The original protection behavior remains in place.
+
+## Combined stability check
+
+The tested load settings were `rx_exp=3 extra_rx=1 rx_batch=1 rx_coalesce=1 use_gro=1`.
+This later run used the default transmit policy. It checks the combination
+without isolating the effect of each option.
+
+All 22 LAN trials completed on one association, each requesting 45 seconds.
+The historical workload matrix covered one and multiple streams, both
+directions, mixed traffic, short connections, a marked download and
+single-stream rate caps. A cap was an upper target, often above the rate
+actually achieved. The three most demanding workloads ran three times each.
+
+| Workload | Completed application rates in Mbps |
+|---|---|
+| Six sustained downloads | 162.6, 247.8, 194.8 |
+| Six downloads reconnecting every 2 MiB | 169.5, 189.6, 206.7 |
+| Three uploads and three downloads combined | 176.7, 194.9, 254.6 |
+
+Endpoint totals agreed for all 2,158 TCP connections, covering
+20,248,526,848 bytes. The check compared counts without hashing payloads.
+No TCP workload error, carrier loss or watchdog recovery occurred during
+the run. Thirteen of 994 peer pings missed their deadline under load.
+The longest monitoring interval was 1.028 seconds rounded up. These
+results cover the tested workloads only. Suspend, roaming and extended
+uptime remain unverified.
